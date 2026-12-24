@@ -1,0 +1,32 @@
+app = "tubeclues"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8501"
+  GEMINI_MODEL = "gemini-4-hydrogen"
+  TUBECLUES_CACHE_DIR = "/data/gemini"
+
+[[mounts]]
+  source = "cache"
+  destination = "/data"
+  initial_size = "1GB"
+
+[http_service]
+  internal_port = 8501
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/_stcore/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

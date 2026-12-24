@@ -25,7 +25,7 @@ class HostingTests(unittest.TestCase):
 
     def setUp(self):
         self.enterContext(patch.dict(os.environ, {
-            "RENDER": "true",
+            "FLY_APP_NAME": "tubeclues-test",
             "TUBECLUES_PASSWORD": "test-only",
             "TUBECLUES_CACHE_DIR": self.cache_dir,
             "GEMINI_API_KEY": "fake",
@@ -86,7 +86,7 @@ class HostingTests(unittest.TestCase):
         self.request.assert_not_called()
 
     def test_local_use_still_works_without_hosted_secrets(self):
-        for key in ("RENDER", "TUBECLUES_PASSWORD", "HOST"):
+        for key in ("FLY_APP_NAME", "RENDER", "TUBECLUES_PASSWORD", "HOST"):
             os.environ.pop(key, None)
         self.app.run()
         self.assertFalse(self.app.error)

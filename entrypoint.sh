@@ -4,10 +4,12 @@ cd "$(dirname "$0")"
 if [[ -x .venv/bin/python ]]; then
     export PATH="$PWD/.venv/bin:$PATH"
 fi
-if [[ -n "${RENDER:-}" ]]; then
-    : "${TUBECLUES_PASSWORD:?Set the Tube Clues access password on Render}"
-    : "${GEMINI_API_KEY:?Set the Gemini API key on Render}"
+if [[ -n "${FLY_APP_NAME:-}" || -n "${RENDER:-}" ]]; then
     export HOST=0.0.0.0
+fi
+if [[ "${HOST:-127.0.0.1}" != "127.0.0.1" && "${HOST:-}" != "localhost" && "${HOST:-}" != "::1" ]]; then
+    : "${TUBECLUES_PASSWORD:?Set the Tube Clues access password}"
+    : "${GEMINI_API_KEY:?Set the Gemini API key}"
     export STREAMLIT_CLIENT_SHOW_ERROR_DETAILS=none
     export STREAMLIT_SERVER_FILE_WATCHER_TYPE=none
 fi

@@ -12,7 +12,20 @@ test -f .env || cp .env.example .env
 
 Open [Tube Clues](http://127.0.0.1:8501). Get the Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). The local app sends public YouTube videos directly to Hydrogen, uses Google Search for SIFT reports, and stores cached results locally. Search grounding requires billing on the Gemini project.
 
-## Hosting on Render
+## Hosting on Fly.io
+
+[fly.toml](fly.toml) runs one always-on 512 MB shared CPU Machine in Ashburn with a 1 GB cache volume. A deploy can briefly interrupt service. Fly meters runtime, storage and outbound traffic. Review [pricing](https://docs.fly.io/about/pricing) and the [Free plan's automatic upgrade](https://docs.fly.io/about/free-plan) before deploying. Spend alerts only send warnings. Gemini usage is billed separately.
+
+1. Sign in with `fly auth login`. For a new installation choose an available name in `fly.toml` and run `fly apps create <name> --org personal`. Skip creation for an existing app.
+2. For a new installation, store `GEMINI_API_KEY` and a strong, unique `TUBECLUES_PASSWORD` as Fly secrets. Pass just those two assignments to `fly secrets import --stage` on standard input. Keep the password in a private location. Fly cannot show secret values after import.
+3. Run `fly config validate --strict` and `fly deploy --remote-only --ha=false`. Check `fly status`, `fly volumes list` and `fly ips list` for one Machine, one volume and a shared IPv4 address.
+4. Check `/_stcore/health`, sign in, and try a short public video. Repeat the same request to test the cache. Use [Fly's custom domain instructions](https://docs.fly.io/networking/custom-domain) for TLS and DNS.
+
+The container starts the web process as an unprivileged user. The server requires the password before accessing video analysis. Shared links can prefill a video. Treat `/data/gemini` as private, disposable storage because it holds cached responses.
+
+Run the offline tests with `python -I -B -m unittest discover -s tests` from the project directory using the virtual environment.
+
+## Alternative hosting on Render
 
 Use [render.yaml](render.yaml) on the `deploy/render` branch as a [Render Blueprint](https://render.com/docs/infrastructure-as-code). Review the cost before deploying. The web service uses Python 3.11, 0.5 CPU, 512 MB RAM and a persistent 1 GB disk. A disk-backed service briefly goes offline during redeploys.
 
@@ -21,8 +34,6 @@ Use [render.yaml](render.yaml) on the `deploy/render` branch as a [Render Bluepr
 - `TUBECLUES_CACHE_DIR` points to `/var/data/gemini`. Cached model responses can contain private text. Treat the disk as private and disposable. The application works with an empty cache.
 - Check `/_stcore/health`, then sign in and try a short public video. Confirm that a repeated request uses the cache. The health endpoint alone cannot verify YouTube or Gemini access.
 - Add the custom domain in Render after testing. Follow [Render's Cloudflare DNS guide](https://render.com/docs/configure-cloudflare-dns) and verify HTTPS for the root domain and `www`.
-
-Run the offline tests with `python -I -B -m unittest discover -s tests` from the project directory using the virtual environment.
 
 # Overview 
 The original purpose of this repository was a system to fact check or provide context to news videos. However, it has since evolved to a simple way to gather necessary information without having to watch a video. Great for when you're curious about a click-baity title but don't want to get sucked in. 

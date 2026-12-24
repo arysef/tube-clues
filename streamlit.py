@@ -35,6 +35,11 @@ from prompts import (
 from transcripts import get_cached_transcript
 from video_processing import extract_video_id, get_video_title, get_video_duration
 
+HOSTED = bool(
+    os.getenv("FLY_APP_NAME") or os.getenv("RENDER")
+    or os.getenv("HOST", "127.0.0.1") not in ("localhost", "127.0.0.1", "::1")
+)
+
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
@@ -274,7 +279,7 @@ def require_access() -> None:
     """Allow local development, but require a password on the hosted app."""
     password = os.environ.get("TUBECLUES_PASSWORD", "")
     if not password.strip():
-        if os.getenv("RENDER") or os.getenv("HOST", "127.0.0.1") not in ("localhost", "127.0.0.1", "::1"):
+        if HOSTED:
             st.error("Tube Clues needs an access password before it can serve visitors.")
             st.stop()
         return
@@ -599,7 +604,7 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        if not os.getenv("RENDER"):
+        if not HOSTED:
             raise
         logging.error("Tube Clues request failed (%s)", type(error).__name__)
         st.error("Could not complete the request. Try again shortly.")

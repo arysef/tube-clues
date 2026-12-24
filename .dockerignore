@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!requirements.txt
+!entrypoint.sh
+!streamlit.py
+!helpers.py
+!video_processing.py
+!prompts.py
+!gemini_backend.py
+!transcripts.py
+!sift_prompt.txt
+!data/
+data/**
+!data/magnifying-glass.png
+!.streamlit/
+.streamlit/**
+!.streamlit/config.toml
