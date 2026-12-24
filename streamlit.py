@@ -276,10 +276,10 @@ def context_flow(transcript: str, video_id: str) -> float:
     return time.time() - start_time
 
 def require_access() -> None:
-    """Allow local development, but require a password on the hosted app."""
+    """Only allow a host without a password when explicitly configured as public."""
     password = os.environ.get("TUBECLUES_PASSWORD", "")
     if not password.strip():
-        if HOSTED:
+        if HOSTED and os.getenv("TUBECLUES_PUBLIC") != "1":
             st.error("Tube Clues needs an access password before it can serve visitors.")
             st.stop()
         return
@@ -315,9 +315,9 @@ def init_query_params() -> None:
     st.session_state.setdefault("video_url", reconstructed_url)
     st.session_state.setdefault("allow_youtube_captions", q.get("captions", "true").lower() == "true")
     # On the hosted app, opening a shared link must never trigger a paid request.
-    private = st.session_state.get("authenticated", False)
-    prompt = "" if private else q.get("prompt", "")
-    flow = "" if private else q.get("flow", "custom" if prompt.strip() else "")
+    video_only = HOSTED or st.session_state.get("authenticated", False)
+    prompt = "" if video_only else q.get("prompt", "")
+    flow = "" if video_only else q.get("flow", "custom" if prompt.strip() else "")
     st.session_state.setdefault("flow_param", flow)
     st.session_state.setdefault("custom_prompt", prompt)
     
@@ -349,7 +349,7 @@ def sync_query_params() -> None:
     else:
         q["captions"] = "false" 
 
-    if st.session_state.get("authenticated"):
+    if HOSTED or st.session_state.get("authenticated"):
         q.pop("flow", None)
         q.pop("prompt", None)
         return

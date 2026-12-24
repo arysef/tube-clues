@@ -26,6 +26,7 @@ class HostingTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, {
             "FLY_APP_NAME": "tubeclues-test",
+            "TUBECLUES_PUBLIC": "0",
             "TUBECLUES_PASSWORD": "test-only",
             "TUBECLUES_CACHE_DIR": self.cache_dir,
             "GEMINI_API_KEY": "fake",
@@ -62,10 +63,19 @@ class HostingTests(unittest.TestCase):
         visitor = AppTest.from_file(str(ROOT / "streamlit.py")).run()
         self.assertEqual(visitor.text_input[0].label, "Access password")
 
-    def test_hosted_analysis_streams_and_reuses_cache(self):
-        self.app.query_params["vid"] = VIDEO_ID
+    def test_public_site_checks_videos_without_login_and_reuses_cache(self):
+        os.environ["TUBECLUES_PUBLIC"] = "1"
+        del os.environ["TUBECLUES_PASSWORD"]
+        self.app.query_params.update(vid=VIDEO_ID, flow="custom", prompt="private")
         self.app.run()
-        self.login()
+        self.assertFalse(self.app.exception)
+        self.assertFalse(self.app.error)
+        self.assertIn(VIDEO_ID, self.app.text_input(key="video_url").value)
+        self.assertEqual(self.app.text_input(key="custom_prompt").value, "")
+        self.assertNotIn("prompt", self.app.query_params)
+        self.assertNotIn("flow", self.app.query_params)
+        self.request.assert_not_called()
+        self.client.assert_not_called()
         generate = self.client.return_value.__enter__.return_value.models.generate_content_stream
         generate.return_value = [SimpleNamespace(text=t, candidates=[]) for t in ("Hello ", "world")]
         self.app.text_input(key="custom_prompt").input("Analyze this").run()
@@ -91,6 +101,14 @@ class HostingTests(unittest.TestCase):
         self.app.run()
         self.assertFalse(self.app.error)
         self.assertEqual(self.app.text_input(key="video_url").value, "")
+
+    def test_public_entrypoint_still_requires_gemini(self):
+        env = dict(os.environ, TUBECLUES_PUBLIC="1")
+        del env["GEMINI_API_KEY"], env["TUBECLUES_PASSWORD"]
+        result = subprocess.run(["bash", "entrypoint.sh"], cwd=ROOT, env=env,
+                                capture_output=True, text=True, timeout=5)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("GEMINI_API_KEY", result.stderr)
 
     def test_entrypoint_rejects_missing_secrets(self):
         for missing in ("GEMINI_API_KEY", "TUBECLUES_PASSWORD"):

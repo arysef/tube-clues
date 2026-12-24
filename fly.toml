@@ -6,6 +6,7 @@ primary_region = "iad"
 
 [env]
   PORT = "8501"
+  TUBECLUES_PUBLIC = "1"
   GEMINI_MODEL = "gemini-4-hydrogen"
   TUBECLUES_CACHE_DIR = "/data/gemini"
 

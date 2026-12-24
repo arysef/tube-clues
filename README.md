@@ -17,11 +17,11 @@ Open [Tube Clues](http://127.0.0.1:8501). Get the Gemini API key from [Google AI
 [fly.toml](fly.toml) runs one always-on 512 MB shared CPU Machine in Ashburn with a 1 GB cache volume. A deploy can briefly interrupt service. Fly meters runtime, storage and outbound traffic. Review [pricing](https://docs.fly.io/about/pricing) and the [Free plan's automatic upgrade](https://docs.fly.io/about/free-plan) before deploying. Spend alerts only send warnings. Gemini usage is billed separately.
 
 1. Sign in with `fly auth login`. For a new installation choose an available name in `fly.toml` and run `fly apps create <name> --org personal`. Skip creation for an existing app.
-2. For a new installation, store `GEMINI_API_KEY` and a strong, unique `TUBECLUES_PASSWORD` as Fly secrets. Pass just those two assignments to `fly secrets import --stage` on standard input. Keep the password in a private location. Fly cannot show secret values after import.
+2. Store `GEMINI_API_KEY` as a server-side Fly secret using `fly secrets import --stage` on standard input. The Fly configuration enables public video checks with `TUBECLUES_PUBLIC = "1"`. Visitors can spend Gemini credits. To require sign-in, set a `TUBECLUES_PASSWORD` secret and remove the public setting.
 3. Run `fly config validate --strict` and `fly deploy --remote-only --ha=false`. Check `fly status`, `fly volumes list` and `fly ips list` for one Machine, one volume and a shared IPv4 address.
-4. Check `/_stcore/health`, sign in, and try a short public video. Repeat the same request to test the cache. Use [Fly's custom domain instructions](https://docs.fly.io/networking/custom-domain) for TLS and DNS.
+4. Check `/_stcore/health` and try a short public video in a new browser session. Repeat the same request to test the cache. Use [Fly's custom domain instructions](https://docs.fly.io/networking/custom-domain) for TLS and DNS.
 
-The container starts the web process as an unprivileged user. The server requires the password before accessing video analysis. Shared links can prefill a video. Treat `/data/gemini` as private, disposable storage because it holds cached responses.
+The container starts the web process as an unprivileged user. Shared links can prefill a video without starting analysis. Custom prompts stay out of shared links. Treat `/data/gemini` as private, disposable storage because it holds cached responses.
 
 Run the offline tests with `python -I -B -m unittest discover -s tests` from the project directory using the virtual environment.
 
