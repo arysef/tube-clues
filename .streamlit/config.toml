@@ -9,14 +9,13 @@ enableStaticServing = true
 showWidgetBorder = true
 
 [theme.light]
-primaryColor = "#185dcc"
-textColor = "#122b50"
-secondaryBackgroundColor = "#f5f9ff"
-borderColor = "#537fcb"
+primaryColor = "#33699e"
+textColor = "#28292c"
+borderColor = "#a3adb8"
 
 [theme.dark]
-primaryColor = "#8cbcff"
-backgroundColor = "#0d182a"
-textColor = "#eaf2ff"
-secondaryBackgroundColor = "#142640"
-borderColor = "#6094db"
+primaryColor = "#93bce4"
+backgroundColor = "#18191b"
+textColor = "#f2f2f2"
+secondaryBackgroundColor = "#232528"
+borderColor = "#707881"

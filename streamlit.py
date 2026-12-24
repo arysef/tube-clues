@@ -53,48 +53,44 @@ HEADER_HTML = """
 .tc-brand {
   display: flex;
   align-items: center;
-  gap: clamp(10px, 2vw, 18px);
+  gap: clamp(10px, 2vw, 16px);
   margin-bottom: 0.75rem;
 }
 .tc-brand img {
-  width: clamp(56px, 16vw, 84px);
+  width: clamp(56px, 16vw, 76px);
   height: auto;
 }
 .tc-brand h1 {
   padding: 0;
   margin: 0;
-  font-size: clamp(1.85rem, 9vw, 3rem);
-  font-weight: 750;
-  letter-spacing: -0.035em;
+  font-size: clamp(1.85rem, 9vw, 2.75rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 1.1;
 }
-.tc-brand span, .st-key-actions button {
-  color: light-dark(#185dcc, #8cbcff);
-}
 .st-key-video_url label p, .st-key-custom_prompt label p {
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 600;
 }
 :is(.st-key-video_url, .st-key-custom_prompt) [data-testid="stTextInputRootElement"] {
-  min-height: 46px;
+  min-height: 44px;
+  background-color: light-dark(white, #232528);
 }
 .st-key-actions button {
-  min-height: 46px;
-  border: 1.5px solid currentColor;
-  background: color-mix(in srgb, currentColor 5%, transparent);
-  transition: background-color 140ms;
-}
-.st-key-actions button p {
-  font-weight: 600;
+  min-height: 44px;
+  border: 1px solid light-dark(#7895b5, #778fa9);
+  transition: background-color 140ms, border-color 140ms;
 }
 .st-key-actions button:is(:hover, :focus-visible) {
-  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: light-dark(#245d94, #aad1fa);
+  border-color: currentColor;
+  background-color: light-dark(#f3f8fd, #223042);
 }
 .st-key-actions button:active {
-  background: color-mix(in srgb, currentColor 20%, transparent);
+  background-color: light-dark(#e4eef9, #2a3c52);
 }
 .st-key-actions button:focus-visible {
-  outline: 3px solid currentColor;
+  outline: 2px solid currentColor;
   outline-offset: 3px;
 }
 .tc-footer {
@@ -104,8 +100,8 @@ HEADER_HTML = """
 }
 </style>
 <div class="tc-brand">
-  <img src="app/static/amigo.png" width="84" height="89" alt="">
-  <h1 id="tube-clues">Tube <span>Clues</span></h1>
+  <img src="app/static/amigo.png" width="76" height="81" alt="">
+  <h1 id="tube-clues">Tube Clues</h1>
 </div>
 """
 
@@ -420,11 +416,11 @@ def render_input_controls() -> tuple[bool, bool, bool, bool, bool]:
     with st.container(key="actions"):
         col1, col2, col3 = st.columns(3, gap="small")
         with col1:
-            clickbait_button = st.button("Clickbait", icon=":material/ads_click:", use_container_width=True)
+            clickbait_button = st.button("Clickbait", use_container_width=True)
         with col2:
-            custom_button = st.button("Custom Prompt", icon=":material/edit_note:", use_container_width=True)
+            custom_button = st.button("Custom Prompt", use_container_width=True)
         with col3:
-            context_button = st.button("Provide Context", icon=":material/travel_explore:", use_container_width=True)
+            context_button = st.button("Provide Context", use_container_width=True)
 
     bias_button = False  # Disable bias flow
 
