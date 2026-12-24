@@ -99,7 +99,7 @@ a:hover, a:active {{
         <p style='font-size: 0.875em;'>{}<br 'style= top:0px;'></p>
     </div>
 </div>
-""".format("unholy")
+""".format("vogue")
 
 def parse_json_data(json_data: str) -> tuple[dict | None, str | None]:
     """
