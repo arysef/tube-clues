@@ -8,7 +8,7 @@ if [[ -n "${RENDER:-}" ]]; then
     : "${TUBECLUES_PASSWORD:?Set the Tube Clues access password on Render}"
     : "${GEMINI_API_KEY:?Set the Gemini API key on Render}"
     export HOST=0.0.0.0
-    export STREAMLIT_CLIENT_SHOW_ERROR_DETAILS=false
+    export STREAMLIT_CLIENT_SHOW_ERROR_DETAILS=none
     export STREAMLIT_SERVER_FILE_WATCHER_TYPE=none
 fi
 exec python -I -m streamlit run streamlit.py \
