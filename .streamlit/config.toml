@@ -1,3 +1,22 @@
 [global]
 # Avoid caching every intermediate version of a streamed answer.
 minCachedMessageSize = 1000000
+
+[server]
+enableStaticServing = true
+
+[theme]
+showWidgetBorder = true
+
+[theme.light]
+primaryColor = "#185dcc"
+textColor = "#122b50"
+secondaryBackgroundColor = "#f5f9ff"
+borderColor = "#537fcb"
+
+[theme.dark]
+primaryColor = "#8cbcff"
+backgroundColor = "#0d182a"
+textColor = "#eaf2ff"
+secondaryBackgroundColor = "#142640"
+borderColor = "#6094db"

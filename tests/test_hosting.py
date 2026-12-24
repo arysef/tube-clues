@@ -87,6 +87,23 @@ class HostingTests(unittest.TestCase):
         generate.assert_called_once()
         self.assertEqual(generate.call_args.kwargs["model"], "gemini-4-hydrogen")
 
+    def test_homepage_keeps_mascot_and_drops_obsolete_caption_preference(self):
+        os.environ["TUBECLUES_PUBLIC"] = "1"
+        del os.environ["TUBECLUES_PASSWORD"]
+        self.app.query_params.update(vid=VIDEO_ID, captions="false")
+        self.app.run()
+        self.assertFalse(self.app.exception)
+        self.assertFalse(self.app.checkbox)
+        self.assertNotIn("captions", self.app.query_params)
+        self.assertIn("vid", self.app.query_params)
+        self.assertIn(VIDEO_ID, self.app.text_input(key="video_url").value)
+        self.assertTrue((ROOT / "static" / "amigo.png").is_file())
+        self.assertIn("app/static/amigo.png", self.app.get("html")[0].proto.body)
+        self.assertEqual([button.label for button in self.app.button],
+                         ["Clickbait", "Custom Prompt", "Provide Context"])
+        self.client.assert_not_called()
+        self.request.assert_not_called()
+
     def test_unconfigured_host_is_closed(self):
         del os.environ["TUBECLUES_PASSWORD"]
         self.app.run()

@@ -12,6 +12,9 @@
 !data/
 data/**
 !data/magnifying-glass.png
+!static/
+static/**
+!static/amigo.png
 !.streamlit/
 .streamlit/**
 !.streamlit/config.toml
