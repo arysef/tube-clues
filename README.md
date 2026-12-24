@@ -1,3 +1,29 @@
+## Running locally with Gemini Hydrogen
+
+From this directory, use Python 3.11 to create the environment and start the app.
+
+```sh
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+# On first setup, copy the example and fill in GEMINI_API_KEY.
+test -f .env || cp .env.example .env
+./entrypoint.sh
+```
+
+Open [Tube Clues](http://127.0.0.1:8501). Get the Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). The local app sends public YouTube videos directly to Hydrogen, uses Google Search for SIFT reports, and stores cached results locally. Search grounding requires billing on the Gemini project.
+
+## Hosting on Render
+
+Use [render.yaml](render.yaml) on the `deploy/render` branch as a [Render Blueprint](https://render.com/docs/infrastructure-as-code). Review the cost before deploying. The web service uses Python 3.11, 0.5 CPU, 512 MB RAM and a persistent 1 GB disk. A disk-backed service briefly goes offline during redeploys.
+
+- Enter `GEMINI_API_KEY` as a Render secret at setup. The default model is `gemini-4-hydrogen`. Keep credentials out of Git and logs.
+- Render generates `TUBECLUES_PASSWORD` for the private site. Retrieve or rotate it in the service's Environment settings. A new browser session requires the password. Shared links only prefill the video on the hosted site.
+- `TUBECLUES_CACHE_DIR` points to `/var/data/gemini`. Cached model responses can contain private text. Treat the disk as private and disposable. The application works with an empty cache.
+- Check `/_stcore/health`, then sign in and try a short public video. Confirm that a repeated request uses the cache. The health endpoint alone cannot verify YouTube or Gemini access.
+- Add the custom domain in Render after testing. Follow [Render's Cloudflare DNS guide](https://render.com/docs/configure-cloudflare-dns) and verify HTTPS for the root domain and `www`.
+
+Run the offline tests with `python -I -B -m unittest discover -s tests` from the project directory using the virtual environment.
+
 # Overview 
 The original purpose of this repository was a system to fact check or provide context to news videos. However, it has since evolved to a simple way to gather necessary information without having to watch a video. Great for when you're curious about a click-baity title but don't want to get sucked in. 
 
@@ -92,4 +118,4 @@ Maybe logical fallacies is what I'm looking for? False facts, conjured opinions,
 
 Some things that [The Disinformation Index](https://www.disinformationindex.org/country-studies/2022-12-16-disinformation-risk-assessment-the-online-news-market-in-the-united-states/) uses are "article bias" and "senational language." They also talk about language that "demeans", "belittles" or "otherwise targets" individuals, groups, or institutions. The values they measure by are listed as bias, negative targeting, out-group inferiority, sensational language, sensational visuals, sources, attribution, headline accuracy, lede present (and whether it's fact-based), and byline information. One clear weakness that the TDI has is that its measures are inherently qualitative. Their method is to have three reviewers look at each article and answer questions about those measures. 
 
-Article on [linguistic differences between real and fake news](https://arxiv.org/abs/1703.09398). One of the things the discusses is [central versus peripheral persuasion (summary)](https://prevention.nd.gov/files/bingedrinking/ELM%20-%20Australia.pdf) which is called the "Elaboration Likelihood Model" (ELM). ELM lines up with the intuition that articles that are higher on heuristics or hand-waving are likely to be less trustworthy and that articles that contain specific facts (assuming they're true facts) are more likely to be useful.  
+Article on [linguistic differences between real and fake news](https://arxiv.org/abs/1703.09398). One of the things the discusses is [central versus peripheral persuasion (summary)](https://prevention.nd.gov/files/bingedrinking/ELM%20-%20Australia.pdf) which is called the "Elaboration Likelihood Model" (ELM). ELM lines up with the intuition that articles that are higher on heuristics or hand-waving are likely to be less trustworthy and that articles that contain specific facts (assuming they're true facts) are more likely to be useful.

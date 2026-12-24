@@ -1,0 +1,3 @@
+[global]
+# Avoid caching every intermediate version of a streamed answer (Streamlit 1.39).
+minCachedMessageSize = 1000000

@@ -13,7 +13,9 @@ Features include:
 - Query parameter support for sharing links
 """
 
+import hmac
 import json
+import os
 import time
 import datetime
 import logging
@@ -21,16 +23,16 @@ from typing import Dict, List, Tuple, Optional, Union, Any
 
 import streamlit as st
 
-from redis_wrapper import worker_alive
 from helpers import escape_all_markdown, escape_unexpected_markdown
 from prompts import (
     get_title_question,
+    get_title_answer,
     get_custom_flow,
     get_bias_flow,
     get_context_flow,
     get_sift_report
 )
-from transcripts import get_transcript
+from transcripts import get_cached_transcript
 from video_processing import extract_video_id, get_video_title, get_video_duration
 
 # Configure logging
@@ -140,13 +142,13 @@ def title_flow(transcript: str, video_id: str) -> float:
     with st.spinner("Processing request..."):
         st.markdown(f"**Question Asked:** {question}")
         stream_text = st.markdown("")
-        for completion_text in get_custom_flow(question, transcript):
+        for completion_text in get_title_answer(question, transcript, video_id):
             stream_text.markdown(escape_unexpected_markdown(completion_text))
             time.sleep(0.05)
 
     return time.time() - start_time
 
-def bias_flow(transcript: str) -> float:
+def bias_flow(transcript: str, video_id: str) -> float:
     """
     Analyze and display bias information from video transcript.
     
@@ -159,7 +161,7 @@ def bias_flow(transcript: str) -> float:
     with st.spinner("Searching video for bias..."):
         start_time = time.time()
         
-        raw = get_bias_flow(transcript)
+        raw = get_bias_flow(transcript, video_id)
         results, error = parse_json_data(raw)
         if error:
             return time.time() - start_time
@@ -181,7 +183,7 @@ def bias_flow(transcript: str) -> float:
     return time.time() - start_time
 
 
-def custom_flow(prompt: str, transcript: str) -> float:
+def custom_flow(prompt: str, transcript: str, video_id: str) -> float:
     """
     Execute a custom flow based on user-provided prompt.
     
@@ -196,13 +198,13 @@ def custom_flow(prompt: str, transcript: str) -> float:
     
     with st.spinner("Processing custom prompt..."):
         stream_text = st.markdown("")
-        for completion_text in get_custom_flow(prompt, transcript):
+        for completion_text in get_custom_flow(prompt, transcript, video_id):
             stream_text.markdown(escape_unexpected_markdown(completion_text))
             time.sleep(0.05)
             
     return time.time() - start_time
 
-def context_flow(transcript: str) -> float:
+def context_flow(transcript: str, video_id: str) -> float:
     """
     Extract 3 claims from transcript and display as interactive buttons.
     
@@ -217,7 +219,7 @@ def context_flow(transcript: str) -> float:
     # Check if claims are already cached in session state
     if 'context_claims' not in st.session_state:
         with st.spinner("Extracting key claims from video..."):
-            raw = get_context_flow(transcript)
+            raw = get_context_flow(transcript, video_id)
             results, error = parse_json_data(raw)
             if error:
                 return time.time() - start_time
@@ -237,14 +239,14 @@ def context_flow(transcript: str) -> float:
         st.write(f"**Providing Context for Claim:** {claim}")
         
         # Show quotes in a collapsed expander
-        with st.expander("Quotes from transcript:", expanded=False):
+        with st.expander("Quotes from transcript:" if transcript else "Quotes from video:", expanded=False):
             for quote in quotes:
                 st.write(f"• \"{quote}\"")
         
         # Generate and stream the sift report
         with st.spinner("Generating fact-checking report..."):
             stream_text = st.markdown("")
-            for completion_text in get_sift_report(claim, quotes, transcript):
+            for completion_text in get_sift_report(claim, quotes, transcript, video_id):
                 stream_text.markdown(escape_unexpected_markdown(completion_text))
                 time.sleep(0.05)
     else:
@@ -268,36 +270,27 @@ def context_flow(transcript: str) -> float:
 
     return time.time() - start_time
 
-def transcript_creation_flow(video_id: str) -> str:
-    """
-    Retrieve or create a Whisper transcript for the video.
-    
-    Args:
-        video_id: The YouTube video ID
-        
-    Returns:
-        str: The video transcript text or empty string if creation failed
-    """
-    with st.spinner("Creating transcript for video..."):
-        try:
-            transcript = get_transcript(video_id, "audio")
-            if not transcript:
-                st.error("Transcript creation failed or worker indicated a problem.")
-                
-                # Provide a retry option
-                if st.button("Try Again", key=f"retry_{video_id}"):
-                    st.info("Re-trying transcript creation...")
-                    transcript = get_transcript(video_id, "audio")
-                    if not transcript:
-                        st.error("Still failed. Please contact creator or try later.")
-                return ""  # Return empty transcript
-                
-        except Exception as e:
-            st.error("Could not create transcript for video (exception).")
-            logging.error(f"Transcript creation error: {str(e)}")
-            return ""
-            
-    return transcript
+def require_access() -> None:
+    """Allow local development, but require a password on the hosted app."""
+    password = os.environ.get("TUBECLUES_PASSWORD", "")
+    if not password.strip():
+        if os.getenv("RENDER") or os.getenv("HOST", "127.0.0.1") not in ("localhost", "127.0.0.1", "::1"):
+            st.error("Tube Clues needs an access password before it can serve visitors.")
+            st.stop()
+        return
+    if st.session_state.get("authenticated"):
+        return
+
+    st.title("Tube Clues")
+    with st.form("sign_in", clear_on_submit=True):
+        entered = st.text_input("Access password", type="password")
+        submitted = st.form_submit_button("Continue", type="primary")
+    if submitted:
+        if hmac.compare_digest(entered.encode(), password.encode()):
+            st.session_state.authenticated = True
+            st.rerun()
+        st.error("Incorrect password. Try again.")
+    st.stop()
 
 
 def init_query_params() -> None:
@@ -316,8 +309,12 @@ def init_query_params() -> None:
     # Initialize session state with sensible defaults
     st.session_state.setdefault("video_url", reconstructed_url)
     st.session_state.setdefault("allow_youtube_captions", q.get("captions", "true").lower() == "true")
-    st.session_state.setdefault("flow_param", q.get("flow", ""))
-    st.session_state.setdefault("custom_prompt", q.get("prompt", ""))
+    # On the hosted app, opening a shared link must never trigger a paid request.
+    private = st.session_state.get("authenticated", False)
+    prompt = "" if private else q.get("prompt", "")
+    flow = "" if private else q.get("flow", "custom" if prompt.strip() else "")
+    st.session_state.setdefault("flow_param", flow)
+    st.session_state.setdefault("custom_prompt", prompt)
     
     # Keep track of previous URL for change detection
     st.session_state.setdefault("old_video_url", st.session_state["video_url"])
@@ -334,7 +331,7 @@ def sync_query_params() -> None:
 
     # Extract video ID from the URL and update query parameter
     video_url = st.session_state["video_url"].strip()
-    video_id = extract_video_id(video_url)
+    video_id = extract_video_id(video_url) if video_url else None
 
     if video_id:
         q["vid"] = video_id
@@ -346,6 +343,11 @@ def sync_query_params() -> None:
         q.pop("captions", None) 
     else:
         q["captions"] = "false" 
+
+    if st.session_state.get("authenticated"):
+        q.pop("flow", None)
+        q.pop("prompt", None)
+        return
 
     # Handle flow selection
     flow_param = st.session_state["flow_param"].strip()
@@ -374,11 +376,17 @@ def reset_flow_if_new_url() -> None:
     new_url = st.session_state["video_url"].strip()
     
     if new_url != old_url:
-        st.session_state["flow_param"] = ""
+        if old_url:
+            st.session_state["flow_param"] = ""
         st.session_state["old_video_url"] = new_url
         # Clear context flow state when URL changes
         st.session_state.pop("context_claims", None)
         st.session_state.pop("selected_claim_index", None)
+
+
+def select_custom_prompt() -> None:
+    if st.session_state["custom_prompt"].strip():
+        st.session_state["flow_param"] = "custom"
 
 
 def render_header() -> None:
@@ -388,15 +396,6 @@ def render_header() -> None:
         """<style>.reportview-container .markdown-text { text-align: center; }</style>""",
         unsafe_allow_html=True
     )
-
-def check_worker_status() -> None:
-    # Check if worker is available
-    if not worker_alive():
-        st.warning("Worker is out for lunch, only previously cached transcripts will work")
-        _, cent_co, _ = st.columns(3)
-        with cent_co:
-            st.image("data/amigo.png", use_column_width=True)
-
 
 def render_input_controls() -> tuple[bool, bool, bool, bool, bool]:
     """
@@ -416,10 +415,8 @@ def render_input_controls() -> tuple[bool, bool, bool, bool, bool]:
     # Caption preference checkbox
     st.checkbox(
         "Prefer YouTube Caption Usage",
-        help=(
-            "Using existing captions from YouTube can be faster if a manually generated "
-            "transcript is available and a generated one is not cached in TubeClues."
-        ),
+        disabled=True,
+        help="Analysis uses the video link and any previously cached transcript.",
         key="allow_youtube_captions"
     )
 
@@ -450,12 +447,9 @@ def render_input_controls() -> tuple[bool, bool, bool, bool, bool]:
     st.text_input(
         "Enter custom prompt: ",
         placeholder="What's the recipe?",
-        key="custom_prompt"
+        key="custom_prompt",
+        on_change=select_custom_prompt
     )
-
-    # Auto-switch to custom flow if prompt typed (unless another button was just clicked)
-    if st.session_state["custom_prompt"].strip() and not (clickbait_button or context_button):
-        st.session_state["flow_param"] = "custom"
 
     # Determine active flow
     flow_param = st.session_state["flow_param"]
@@ -487,7 +481,11 @@ def validate_video(video_url: str) -> tuple[bool, str]:
         return False, ""
 
     # Validate video length
-    duration = get_video_duration(video_id)
+    try:
+        duration = get_video_duration(video_id)
+    except ValueError:
+        st.error("Could not read the video details from YouTube. Check that the video is public and try again.")
+        return False, ""
     max_duration = datetime.timedelta(minutes=60)
     
     if duration > max_duration:
@@ -498,39 +496,6 @@ def validate_video(video_url: str) -> tuple[bool, str]:
         st.warning("Video duration is over 10 minutes, processing time may be extended.")
         
     return True, video_id
-
-
-def get_video_transcript(video_id: str) -> tuple[str, float, bool]:
-    """
-    Retrieve transcript for the video.
-    
-    Args:
-        video_id: The YouTube video ID
-        
-    Returns:
-        tuple: (transcript, elapsed_time, from_captions)
-            - transcript: The retrieved transcript text
-            - elapsed_time: Time taken to retrieve transcript
-            - from_captions: Whether transcript was retrieved from YouTube captions
-    """
-    start_time = time.time()
-    transcript = None
-    from_captions = False
-
-    # Try YouTube captions first if enabled
-    if st.session_state["allow_youtube_captions"]:
-        with st.spinner("Retrieving transcript for video from YouTube..."):
-            transcript = get_transcript(video_id, "youtube")
-            if transcript:
-                from_captions = True
-
-    # Fall back to audio processing if needed
-    if not transcript:
-        transcript = transcript_creation_flow(video_id)
-        
-    elapsed_time = time.time() - start_time
-    
-    return transcript or "", elapsed_time, from_captions
 
 
 def execute_selected_flow(
@@ -560,33 +525,35 @@ def execute_selected_flow(
     if clickbait_active:
         flow_elapsed_time = title_flow(transcript, video_id)
     elif bias_active:
-        flow_elapsed_time = bias_flow(transcript)
+        flow_elapsed_time = bias_flow(transcript, video_id)
     elif custom_active:
         prompt_text = st.session_state["custom_prompt"].strip()
         if 1 <= len(prompt_text) <= 250:
-            flow_elapsed_time = custom_flow(prompt_text, transcript)
+            flow_elapsed_time = custom_flow(prompt_text, transcript, video_id)
         else:
             st.error("Custom prompt must be between 1 and 250 characters.")
     elif context_active:
-        flow_elapsed_time = context_flow(transcript)
+        flow_elapsed_time = context_flow(transcript, video_id)
             
     return flow_elapsed_time
 
 
 def main():
     """Main application entry point."""
+    require_access()
     logging.info("Starting Tube Clues...")
     init_query_params()
     
     render_header()
-    check_worker_status()
     
     # Render input controls and get selected flow
     clickbait_active, bias_active, custom_active, context_active, any_button_clicked = render_input_controls()
     
     # Get and validate video URL
     video_url = st.session_state["video_url"].strip()
-    if not video_url and not any_button_clicked:
+    if not any_button_clicked:
+        if video_url:
+            st.info("For additional processing, please select an option above.")
         sync_query_params()
         return
 
@@ -602,23 +569,18 @@ def main():
         sync_query_params()
         return
         
-    # Get transcript
-    transcript, transcript_elapsed_time, from_captions = get_video_transcript(video_id)
-    if not transcript:
-        st.error("Transcript creation failed.")
-        sync_query_params()
-        return
-        
-    # Display timing information
-    st.sidebar.info(f"Transcript retrieved in {transcript_elapsed_time:.2f} seconds.")
-    
-    # Display transcript
-    transcript_title = (
-        "Video Transcript (Retrieved From YouTube)" if from_captions
-        else "Video Transcript (Generated from Video Audio)"
-    )
-    with st.expander(transcript_title, expanded=False):
-        st.write(escape_all_markdown(transcript))
+    # Existing transcripts are optional evidence. Analysis never creates one.
+    lookup_start = time.time()
+    transcript, from_captions = get_cached_transcript(video_id, wait_for_pending=False) or ("", False)
+    transcript_elapsed_time = time.time() - lookup_start
+    if transcript:
+        st.sidebar.info(f"Transcript retrieved in {transcript_elapsed_time:.2f} seconds.")
+        transcript_title = (
+            "Video Transcript (Retrieved From YouTube)" if from_captions
+            else "Video Transcript (Generated from Video Audio)"
+        )
+        with st.expander(transcript_title, expanded=False):
+            st.write(escape_all_markdown(transcript))
         
     # Execute selected flow
     flow_elapsed_time = execute_selected_flow(
@@ -630,12 +592,15 @@ def main():
     total_time = flow_elapsed_time + transcript_elapsed_time
     st.sidebar.info(f"The total flow took {total_time:.2f} seconds.")
     
-    if not any_button_clicked:
-        st.info("For additional processing, please select an option above.")
-        
     # Sync final state
     sync_query_params()
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception as error:
+        if not os.getenv("RENDER"):
+            raise
+        logging.error("Tube Clues request failed (%s)", type(error).__name__)
+        st.error("Could not complete the request. Try again shortly.")
     st.markdown(FOOTER_HTML, unsafe_allow_html=True)

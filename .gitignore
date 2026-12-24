@@ -103,6 +103,9 @@ celerybeat.pid
 
 # Environments
 .env
+.env.*
+!.env.example
+.streamlit/secrets.toml
 .venv
 env/
 venv/

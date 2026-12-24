@@ -1,11 +1,7 @@
-from copy import deepcopy
-import feedparser
-from isodate import parse_duration
 import logging
 import os
 import requests
 
-from yt_dlp import YoutubeDL
 
 from helpers import *
 
@@ -14,6 +10,8 @@ def download_video_mp3(video_id: str):
     Download a video's audio as an MP3 file and stores it in cached_audio folder,
     downsampled to 16,000Hz mono.
     """
+    from yt_dlp import YoutubeDL
+
     # Skip if already downloaded
     if os.path.exists(to_audio_location(video_id)):
         print(f"Video audio cached, no download performed for video ID: {video_id}")
@@ -59,6 +57,7 @@ def delete_video_mp3(video_id: str):
     os.remove(to_audio_location(video_id))
 
 def get_most_recent_video(channel_id: str):
+    import feedparser
     feed_url = 'https://www.youtube.com/feeds/videos.xml?channel_id=' + channel_id
 
     feed = feedparser.parse(feed_url)
@@ -73,6 +72,7 @@ def get_video_ids(channel_id, n):
     Outputs a list of video IDs.
     """
     # Get the uploads playlist ID for the channel
+    youtube = youtube_client()
     channel_content = youtube.channels().list(
         part="contentDetails",
         id=channel_id
@@ -142,19 +142,4 @@ class VideoInfo:
 #     return video_ids
 
 def get_video_duration(video_id) -> datetime.timedelta:
-    """
-    Get a video duration from the video ID. Uses Google API.
-    """
-    local_youtube = deepcopy(youtube)
-    request = local_youtube.videos().list(
-        part="contentDetails",
-        id=video_id
-    )
-    response = request.execute()
-
-    if "items" in response and response["items"]:
-        duration_str = response["items"][0]["contentDetails"]["duration"]
-        duration = parse_duration(duration_str)
-        return duration
-    else:
-        raise ValueError("Invalid video ID or API key")
+    return datetime.timedelta(seconds=get_video_metadata(video_id)[1])

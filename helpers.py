@@ -4,28 +4,22 @@ import os
 import re
 import requests
 
-import openai
-from bs4 import BeautifulSoup
-from googleapiclient.discovery import build
+import json
 
 cached_transcripts_folder = "cached_transcripts"
 cached_audio_folder = "cached_audio"
 
-YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY")
-assert YOUTUBE_API_KEY is not None
-
-youtube = build("youtube", "v3", developerKey=YOUTUBE_API_KEY, cache_discovery=False)
-
-OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
-assert OPENAI_API_KEY is not None, "OPENAI_API_KEY environment variable is not set."
-openai.api_key = OPENAI_API_KEY
-openai_client = openai.OpenAI()
+def youtube_client():
+    # Only the optional channel-listing helpers need the YouTube Data API.
+    from googleapiclient.discovery import build
+    return build("youtube", "v3", developerKey=os.environ["YOUTUBE_API_KEY"], cache_discovery=False)
 
 def get_channel_id_locally(url):
     """
     Get the channel ID from the HTML of a channel page.
     Takes URL as input.
     """
+    from bs4 import BeautifulSoup
     response = requests.get(url)
     soup = BeautifulSoup(response.content, 'html.parser')
     return soup.find("meta", itemprop="channelId")['content']
@@ -34,7 +28,7 @@ def get_channel_id_from_username(username):
     """
     Get the channel ID from a channel username. Uses Google API. 
     """
-    channels_response = youtube.channels().list(
+    channels_response = youtube_client().channels().list(
         part="id",
         forUsername=username,
         maxResults=5
@@ -83,35 +77,25 @@ def extract_video_id(youtube_link):
         print(f"Error: {e}")
         return None
     
+def get_video_metadata(video_id: str) -> tuple[str, int]:
+    """Read the published title and length from the public YouTube watch page."""
+    try:
+        page = requests.get("https://www.youtube.com/watch", params={"v": video_id}, timeout=12)
+        page.raise_for_status()
+        match = re.search(r"\bytInitialPlayerResponse\s*=\s*", page.text)
+        if match:
+            player, _ = json.JSONDecoder().raw_decode(page.text, match.end())
+            details = player.get("videoDetails", {})
+            if details.get("videoId") == video_id and details.get("title"):
+                return details["title"], int(details["lengthSeconds"])
+    except (requests.RequestException, KeyError, ValueError, TypeError) as error:
+        raise ValueError("Could not retrieve YouTube video details") from error
+    raise ValueError("Could not retrieve YouTube video details")
+
+
 def get_video_title(video_id):
-    try:      
-        # Make a request to the API
-        request = youtube.videos().list(
-            part='snippet',
-            id=video_id
-        )
-        response = request.execute()
-        
-        # Log detailed issues if something goes wrong
-        if 'items' not in response:
-            print("Error: 'items' field is missing from the API response.")
-            return None
-        elif len(response['items']) == 0:
-            print("Error: No video found for the provided video ID. The 'items' list is empty.")
-            return None
-        
-        # Extract and return the video title
-        video_title = response['items'][0]['snippet'].get('title')
-        if video_title is None:
-            print("Error: 'title' field is missing in the 'snippet' of the video data.")
-            return None
-        
-        return video_title
-    
-    except Exception as e:
-        print(f"An unexpected error occurred: {e}")
-        return None
-    
+    return get_video_metadata(video_id)[0]
+
 def convert_date(date_str):
     """
     Takes mm/dd/yyyy date string and converts it to YouTube API format
